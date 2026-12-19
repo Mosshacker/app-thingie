@@ -248,6 +248,24 @@
     .success-message { display: none; margin: 15px 20px 0; color: var(--green); font-size: 12px; line-height: 1.5; }
     .success-message.visible { display: block; }
 
+    .gallery { margin-top: 40px; }
+    .gallery-header { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .gallery-heading { margin: 0; font-size: 18px; font-weight: 680; letter-spacing: -.035em; }
+    .gallery-subtitle { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+    .gallery-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .gallery-card { overflow: hidden; min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+    .gallery-link { display: block; color: inherit; text-decoration: none; }
+    .gallery-image { display: block; width: 100%; aspect-ratio: 1; background: #e9ebe3; object-fit: cover; transition: transform .2s ease; }
+    .gallery-card:hover .gallery-image, .gallery-card:focus-within .gallery-image { transform: scale(1.06); }
+    .gallery-media-wrap { position: relative; overflow: hidden; background: #e9ebe3; }
+    .gallery-media-wrap .gallery-image { aspect-ratio: 1; }
+    .gallery-video-badge { position: absolute; right: 8px; bottom: 8px; padding: 5px 8px; border: 1px solid #ffffff38; border-radius: 7px; background: #20231fc9; color: white; font-size: 10px; font-weight: 650; letter-spacing: .03em; }
+    .gallery-video-badge::before { content: "▶"; margin-right: 5px; font-size: 9px; }
+    .gallery-video-playing .gallery-video-badge { opacity: 0; transition: opacity .15s ease; }
+    .gallery-caption { overflow: hidden; padding: 9px 10px 10px; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+    .gallery-empty { grid-column: 1 / -1; padding: 22px; border: 1px dashed #d9ddd3; border-radius: 12px; color: var(--muted); font-size: 12px; text-align: center; }
+    .gallery-error { margin: 10px 0 0; color: var(--red); font-size: 12px; }
+
     .logout {
       padding: 8px 11px;
       border: 1px solid var(--line);
@@ -307,6 +325,8 @@
       .queue-actions, .progress-wrap { padding-right: 16px; padding-left: 16px; }
       .message, .success-message { margin-right: 16px; margin-left: 16px; }
       .limit-label { line-height: 1.45; }
+      .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+      .gallery { margin-top: 32px; }
     }
   </style>
 </head>
@@ -368,6 +388,18 @@
           <span class="limit-label">Photos and videos · Up to 20 GB per file</span>
         </div>
       </section>
+
+      <section class="gallery" id="gallery" aria-labelledby="gallery-heading" hidden>
+        <div class="gallery-header">
+          <div>
+            <h2 class="gallery-heading" id="gallery-heading">Recent photos &amp; videos</h2>
+            <p class="gallery-subtitle">A little look at what’s on your drive</p>
+          </div>
+          <button class="text-button" id="refresh-gallery" type="button">Refresh</button>
+        </div>
+        <div class="gallery-grid" id="gallery-grid" aria-live="polite"></div>
+        <p class="gallery-error" id="gallery-error" role="alert" hidden></p>
+      </section>
     </main>
   </div>
 
@@ -409,13 +441,116 @@
     const progressPercent = document.getElementById("progress-percent");
     const progressLabel = document.getElementById("progress-label");
     const progressTrack = document.querySelector(".progress-track");
+    const gallery = document.getElementById("gallery");
+    const galleryGrid = document.getElementById("gallery-grid");
+    const galleryError = document.getElementById("gallery-error");
     let selectedFiles = [];
     let uploading = false;
 
     function showApp(isAuthenticated) {
       loginScreen.hidden = isAuthenticated;
       logoutButton.hidden = !isAuthenticated;
-      if (isAuthenticated) passwordInput.value = "";
+      gallery.hidden = !isAuthenticated;
+      if (isAuthenticated) {
+        passwordInput.value = "";
+        loadGallery();
+      }
+    }
+
+    async function loadGallery() {
+      galleryError.hidden = true;
+      galleryGrid.replaceChildren();
+      try {
+        const response = await fetch("/api/photos");
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Could not load recent photos.");
+        if (result.photos.length === 0) {
+          const empty = document.createElement("p");
+          empty.className = "gallery-empty";
+          empty.textContent = "Your uploaded photos will show up here.";
+          galleryGrid.append(empty);
+          return;
+        }
+
+        result.photos.forEach((photo) => {
+          const card = document.createElement("article");
+          card.className = "gallery-card";
+          const link = document.createElement("a");
+          link.className = "gallery-link";
+          link.href = photo.url;
+          link.target = "_blank";
+          link.rel = "noopener";
+          link.setAttribute("aria-label", `Open ${photo.name}`);
+
+          const mediaWrap = document.createElement("div");
+          mediaWrap.className = "gallery-media-wrap";
+          let video = null;
+          let badge = null;
+          let media;
+          if (photo.mediaType === "video") {
+            video = document.createElement("video");
+            video.className = "gallery-image";
+            video.muted = true;
+            video.playsInline = true;
+            video.loop = true;
+            video.preload = "none";
+            video.setAttribute("aria-label", `Video preview: ${photo.name}`);
+            media = video;
+
+            badge = document.createElement("span");
+            badge.className = "gallery-video-badge";
+            badge.textContent = "Video";
+            mediaWrap.append(badge);
+          } else {
+            const image = document.createElement("img");
+            image.className = "gallery-image";
+            image.src = photo.url;
+            image.alt = photo.name;
+            image.loading = "lazy";
+            media = image;
+          }
+          mediaWrap.prepend(media);
+
+          const caption = document.createElement("div");
+          caption.className = "gallery-caption";
+          caption.textContent = photo.name;
+          caption.title = photo.name;
+          link.append(mediaWrap, caption);
+          if (video) {
+            const startPreview = () => {
+              if (!window.matchMedia("(hover: hover)").matches && document.activeElement !== link) return;
+              if (!video.src) video.src = photo.url;
+              video.play().then(() => {
+                if (!video.paused) card.classList.add("gallery-video-playing");
+              }).catch(() => {
+                badge.textContent = "Open video";
+              });
+            };
+            const stopPreview = () => {
+              video.pause();
+              video.removeAttribute("src");
+              video.load();
+              card.classList.remove("gallery-video-playing");
+              badge.textContent = "Video";
+            };
+            card.addEventListener("pointerenter", (event) => {
+              if (event.pointerType === "mouse" || event.pointerType === "pen") startPreview();
+            });
+            card.addEventListener("pointerleave", stopPreview);
+            link.addEventListener("focus", startPreview);
+            link.addEventListener("blur", stopPreview);
+            video.addEventListener("error", () => {
+              badge.textContent = "Open video";
+              card.classList.remove("gallery-video-playing");
+            });
+          }
+          card.append(link);
+          galleryGrid.append(card);
+        });
+      } catch (error) {
+        galleryError.textContent = error.message || "Could not load recent photos from the drive.";
+        galleryError.hidden = false;
+      }
     }
 
     function formatSize(bytes) {
@@ -525,11 +660,14 @@
         const response = await fetch("/api/logout", { method: "POST" });
         if (!response.ok) throw new Error("Could not sign out. Check your connection and try again.");
         showApp(false);
+        galleryGrid.replaceChildren();
         passwordInput.focus();
       } catch (error) {
         setMessage(errorMessage, error.message || "Could not sign out.");
       }
     });
+
+    document.getElementById("refresh-gallery").addEventListener("click", loadGallery);
 
     document.getElementById("choose-files").addEventListener("click", (event) => {
       event.stopPropagation();
@@ -612,6 +750,7 @@
           queueActions.hidden = true;
           clearButton.hidden = true;
           setMessage(successMessage, "Your files are safely on the drive.");
+          loadGallery();
           progressLabel.textContent = "Transfer complete";
           progressBar.style.width = "100%";
           progressPercent.textContent = "100%";

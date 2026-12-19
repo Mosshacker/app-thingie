@@ -15,6 +15,9 @@ const loginWindowMs = 15 * 60 * 1000;
 const maxLoginAttempts = 10;
 const sessions = new Map();
 const loginAttempts = new Map();
+const imageExtensions = new Set([".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".bmp"]);
+const videoExtensions = new Set([".mp4", ".mov", ".m4v", ".webm"]);
+const galleryExtensions = new Set([...imageExtensions, ...videoExtensions]);
 
 app.set("trust proxy", 1);
 app.use(express.json({ limit: "10kb" }));
@@ -95,6 +98,61 @@ app.get("/", (_req, res) => {
 
 app.get("/api/session", (req, res) => {
   res.json({ authenticated: isAuthenticated(req) });
+});
+
+app.get("/api/photos", requireAuthentication, requireStorage, async (_req, res) => {
+  try {
+    const folders = await fs.promises.readdir(uploadDir, { withFileTypes: true });
+    const photoFolders = folders.filter((entry) => entry.isDirectory() && /^\d{4}-\d{2}-\d{2}$/.test(entry.name));
+    const photos = [];
+
+    for (const folder of photoFolders) {
+      const entries = await fs.promises.readdir(path.join(uploadDir, folder.name), { withFileTypes: true });
+      for (const entry of entries) {
+        const extension = path.extname(entry.name).toLowerCase();
+        if (!entry.isFile() || !galleryExtensions.has(extension)) continue;
+        const filePath = path.join(uploadDir, folder.name, entry.name);
+        const stats = await fs.promises.stat(filePath);
+        photos.push({
+          name: entry.name,
+          date: folder.name,
+          size: stats.size,
+          modifiedAt: stats.mtime.toISOString(),
+          mediaType: videoExtensions.has(extension) ? "video" : "image",
+          url: `/api/photos/${folder.name}/${encodeURIComponent(entry.name)}`
+        });
+      }
+    }
+
+    photos.sort((first, second) => second.modifiedAt.localeCompare(first.modifiedAt));
+    res.set("Cache-Control", "private, no-store");
+    res.json({ photos: photos.slice(0, 40) });
+  } catch (error) {
+    console.error("Could not list photos from storage:", error);
+    res.status(503).json({ error: "Could not read the photo gallery from the external drive." });
+  }
+});
+
+app.get("/api/photos/:date/:filename", requireAuthentication, requireStorage, async (req, res) => {
+  const { date, filename } = req.params;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)
+    || path.basename(filename) !== filename
+    || !galleryExtensions.has(path.extname(filename).toLowerCase())) {
+    return res.status(404).end();
+  }
+
+  const filePath = path.join(uploadDir, date, filename);
+  try {
+    const stats = await fs.promises.lstat(filePath);
+    if (!stats.isFile()) return res.status(404).end();
+    res.set("Cache-Control", "private, no-store");
+    res.set("X-Content-Type-Options", "nosniff");
+    res.sendFile(filePath);
+  } catch (error) {
+    if (error.code === "ENOENT") return res.status(404).end();
+    console.error("Could not read photo from storage:", error);
+    res.status(500).json({ error: "Could not open this photo from the external drive." });
+  }
 });
 
 app.post("/api/login", requireSameOrigin, (req, res) => {
