@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f4ef">
+  <title>Photo Drop</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #20231f;
+      --muted: #747970;
+      --line: #e4e5dc;
+      --paper: #fbfbf8;
+      --canvas: #f5f4ef;
+      --green: #2f624b;
+      --green-dark: #244d3b;
+      --green-soft: #e8f0e9;
+      --red: #a63c35;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      background:
+        radial-gradient(ellipse at 50% -20%, #fff 0, transparent 55%),
+        var(--canvas);
+      color: var(--ink);
+    }
+
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+
+    .shell {
+      width: min(100% - 40px, 920px);
+      margin: 0 auto;
+      padding: 30px 0 54px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font-size: 15px;
+      font-weight: 720;
+      letter-spacing: -.025em;
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 35px;
+      height: 35px;
+      place-items: center;
+      border-radius: 12px;
+      background: var(--green);
+      color: #fff;
+    }
+
+    .brand-mark svg { width: 19px; height: 19px; }
+
+    .secure-label, .storage-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #5a9a70;
+      box-shadow: 0 0 0 3px #e6efe7;
+    }
+
+    main { padding-top: 77px; }
+
+    .intro { max-width: 610px; margin-bottom: 32px; }
+
+    .eyebrow {
+      margin: 0 0 12px;
+      color: var(--green);
+      font-size: 11px;
+      font-weight: 750;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(36px, 7vw, 58px);
+      font-weight: 620;
+      letter-spacing: -.065em;
+      line-height: 1.06;
+    }
+
+    .intro-copy {
+      max-width: 470px;
+      margin: 16px 0 0;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.7;
+    }
+
+    .card {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 19px;
+      background: var(--paper);
+      box-shadow: 0 16px 50px #2533240a, 0 2px 6px #25332408;
+    }
+
+    .drop-zone {
+      display: flex;
+      min-height: 240px;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 36px 22px;
+      text-align: center;
+      outline: none;
+      transition: background .16s ease, box-shadow .16s ease;
+    }
+
+    .drop-zone.is-dragging, .drop-zone:focus-visible {
+      background: #f2f7f1;
+      box-shadow: inset 0 0 0 2px #93b19c;
+    }
+
+    .upload-icon {
+      display: grid;
+      width: 52px;
+      height: 52px;
+      margin-bottom: 15px;
+      place-items: center;
+      border: 1px solid #dce7dc;
+      border-radius: 16px;
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    .upload-icon svg { width: 23px; height: 23px; }
+    .drop-title { margin: 0; font-size: 16px; font-weight: 690; letter-spacing: -.02em; }
+    .drop-copy { margin: 7px 0 17px; color: var(--muted); font-size: 13px; }
+
+    .button {
+      min-height: 42px;
+      padding: 0 17px;
+      border: 0;
+      border-radius: 10px;
+      background: var(--green);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 670;
+      transition: background .15s ease, transform .15s ease;
+    }
+
+    .button:hover { background: var(--green-dark); }
+    .button:active { transform: translateY(1px); }
+    .button:focus-visible, .text-button:focus-visible, input:focus-visible { outline: 3px solid #9db8a2; outline-offset: 3px; }
+    .button:disabled { cursor: not-allowed; opacity: .58; }
+    .button.secondary { border: 1px solid var(--line); background: transparent; color: var(--ink); }
+    .button.secondary:hover { background: #f0f1eb; }
+
+    .file-input { display: none; }
+
+    .card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 15px 20px;
+      border-top: 1px solid var(--line);
+    }
+
+    .storage-label { font-size: 12px; }
+    .storage-label svg { width: 15px; height: 15px; color: var(--green); }
+    .limit-label { color: #8a8e85; font-size: 11px; }
+
+    .queue {
+      display: none;
+      border-top: 1px solid var(--line);
+    }
+
+    .queue.visible { display: block; }
+    .queue-head, .queue-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .queue-head { padding: 17px 20px 10px; }
+    .queue-title { margin: 0; font-size: 13px; font-weight: 700; }
+    .text-button { padding: 5px 0; border: 0; background: none; color: var(--muted); font-size: 12px; }
+    .text-button:hover { color: var(--ink); }
+    .queue-list { padding: 0 20px 4px; }
+
+    .queue-item {
+      min-width: 0;
+      padding: 10px 0;
+      border-bottom: 1px solid #eff0e9;
+    }
+
+    .file-info { display: flex; min-width: 0; align-items: center; gap: 11px; }
+    .file-icon {
+      display: grid;
+      width: 34px;
+      height: 38px;
+      flex: 0 0 auto;
+      place-items: center;
+      border-radius: 8px;
+      background: #f0f1eb;
+      color: #777e72;
+    }
+
+    .file-icon svg { width: 17px; height: 17px; }
+    .file-text { min-width: 0; }
+    .file-name { overflow: hidden; max-width: 430px; margin: 0; font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+    .file-size { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
+    .file-status { flex: 0 0 auto; color: var(--muted); font-size: 11px; }
+    .file-status.done { color: var(--green); font-weight: 650; }
+    .file-status.failed { color: var(--red); }
+
+    .queue-actions { display: flex; justify-content: flex-end; padding: 14px 20px 18px; }
+
+    .progress-wrap { display: none; padding: 0 20px 18px; }
+    .progress-wrap.visible { display: block; }
+    .progress-meta { display: flex; justify-content: space-between; margin-bottom: 8px; color: var(--muted); font-size: 11px; }
+    .progress-track { height: 5px; overflow: hidden; border-radius: 8px; background: #e9ebe3; }
+    .progress-bar { width: 0; height: 100%; border-radius: inherit; background: #548466; transition: width .12s ease; }
+
+    .message { display: none; margin: 15px 20px 0; color: var(--red); font-size: 12px; line-height: 1.5; }
+    .message.visible { display: block; }
+    .success-message { display: none; margin: 15px 20px 0; color: var(--green); font-size: 12px; line-height: 1.5; }
+    .success-message.visible { display: block; }
+
+    .logout {
+      padding: 8px 11px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #ffffff9c;
+      color: #5f665c;
+      font-size: 11px;
+      font-weight: 650;
+    }
+
+    .login-screen {
+      position: fixed;
+      z-index: 3;
+      inset: 0;
+      display: grid;
+      padding: 20px;
+      place-items: center;
+      background: #f5f4eff2;
+      backdrop-filter: blur(8px);
+    }
+
+    .login-card {
+      width: min(100%, 390px);
+      padding: 30px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--paper);
+      box-shadow: 0 20px 70px #25332412;
+    }
+
+    .login-card h2 { margin: 20px 0 8px; font-size: 24px; letter-spacing: -.045em; }
+    .login-card > p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .login-form { margin-top: 22px; }
+    .login-form label { display: block; margin-bottom: 7px; color: #50564e; font-size: 12px; font-weight: 650; }
+    .login-form input {
+      width: 100%;
+      height: 44px;
+      padding: 0 12px;
+      border: 1px solid #dfe1d9;
+      border-radius: 9px;
+      background: #fff;
+      color: var(--ink);
+    }
+
+    .login-form .button { width: 100%; margin-top: 12px; }
+    .login-error { min-height: 18px; margin: 10px 0 0; color: var(--red); font-size: 12px; }
+
+    @media (max-width: 600px) {
+      .shell { width: min(100% - 28px, 920px); padding-top: 18px; }
+      main { padding-top: 57px; }
+      .intro { margin-bottom: 25px; }
+      .intro-copy { font-size: 14px; }
+      .drop-zone { min-height: 220px; }
+      .card-footer { align-items: flex-start; flex-direction: column; padding: 13px 16px; }
+      .queue-head { padding-right: 16px; padding-left: 16px; }
+      .queue-list { padding-right: 16px; padding-left: 16px; }
+      .queue-actions, .progress-wrap { padding-right: 16px; padding-left: 16px; }
+      .message, .success-message { margin-right: 16px; margin-left: 16px; }
+      .limit-label { line-height: 1.45; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h4l2 2H17.5A2.5 2.5 0 0 1 20 9.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5v-9Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 10v6m0 0 2.2-2.2M12 16l-2.2-2.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        Photo Drop
+      </div>
+      <button class="logout" id="logout" type="button" hidden>Sign out</button>
+    </header>
+
+    <main>
+      <section class="intro">
+        <p class="eyebrow">A little more room to keep them</p>
+        <h1>Your photos,<br>in a safe place.</h1>
+        <p class="intro-copy">Send photos and videos from this device straight to your personal drive. No cables, no extra apps.</p>
+      </section>
+
+      <section class="card" aria-label="Upload photos">
+        <div class="drop-zone" id="drop-zone" tabindex="0" role="button" aria-label="Choose photos or videos to upload">
+          <input class="file-input" id="file-input" type="file" accept="image/*,video/*" multiple>
+          <span class="upload-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v3A2.5 2.5 0 0 0 7.5 20h9a2.5 2.5 0 0 0 2.5-2.5v-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <p class="drop-title">Drop your photos here</p>
+          <p class="drop-copy">or choose them from your device</p>
+          <button class="button" id="choose-files" type="button">Choose photos</button>
+        </div>
+
+        <p class="message" id="error-message" role="alert"></p>
+        <p class="success-message" id="success-message" role="status"></p>
+
+        <div class="queue" id="queue">
+          <div class="queue-head">
+            <h2 class="queue-title" id="queue-title">Ready to send</h2>
+            <button class="text-button" id="clear-queue" type="button">Clear</button>
+          </div>
+          <div class="queue-list" id="queue-list"></div>
+          <div class="progress-wrap" id="progress-wrap">
+            <div class="progress-meta"><span id="progress-label">Uploading…</span><span id="progress-percent">0%</span></div>
+            <div class="progress-track" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="progress-bar" id="progress-bar"></div>
+            </div>
+          </div>
+          <div class="queue-actions" id="queue-actions">
+            <button class="button" id="upload-button" type="button">Send to my drive</button>
+          </div>
+        </div>
+
+        <div class="card-footer">
+          <span class="storage-label">
+            <span class="status-dot" aria-hidden="true"></span>
+            Saved directly to your private drive
+          </span>
+          <span class="limit-label">Photos and videos · Up to 20 GB per file</span>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <section class="login-screen" id="login-screen" aria-label="Sign in">
+    <div class="login-card">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h4l2 2H17.5A2.5 2.5 0 0 1 20 9.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5v-9Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 10v6m0 0 2.2-2.2M12 16l-2.2-2.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <h2>Welcome to Photo Drop</h2>
+      <p>Enter your private access password to send files to your drive.</p>
+      <form class="login-form" id="login-form">
+        <label for="password">Access password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button class="button" id="login-button" type="submit">Continue</button>
+        <p class="login-error" id="login-error" role="alert"></p>
+      </form>
+    </div>
+  </section>
+
+  <script>
+    const loginScreen = document.getElementById("login-screen");
+    const loginForm = document.getElementById("login-form");
+    const loginError = document.getElementById("login-error");
+    const loginButton = document.getElementById("login-button");
+    const logoutButton = document.getElementById("logout");
+    const passwordInput = document.getElementById("password");
+    const fileInput = document.getElementById("file-input");
+    const dropZone = document.getElementById("drop-zone");
+    const queue = document.getElementById("queue");
+    const queueList = document.getElementById("queue-list");
+    const queueTitle = document.getElementById("queue-title");
+    const queueActions = document.getElementById("queue-actions");
+    const uploadButton = document.getElementById("upload-button");
+    const clearButton = document.getElementById("clear-queue");
+    const errorMessage = document.getElementById("error-message");
+    const successMessage = document.getElementById("success-message");
+    const progressWrap = document.getElementById("progress-wrap");
+    const progressBar = document.getElementById("progress-bar");
+    const progressPercent = document.getElementById("progress-percent");
+    const progressLabel = document.getElementById("progress-label");
+    const progressTrack = document.querySelector(".progress-track");
+    let selectedFiles = [];
+    let uploading = false;
+
+    function showApp(isAuthenticated) {
+      loginScreen.hidden = isAuthenticated;
+      logoutButton.hidden = !isAuthenticated;
+      if (isAuthenticated) passwordInput.value = "";
+    }
+
+    function formatSize(bytes) {
+      if (bytes < 1024) return `${bytes} B`;
+      const units = ["KB", "MB", "GB", "TB"];
+      let size = bytes / 1024;
+      let unit = 0;
+      while (size >= 1024 && unit < units.length - 1) {
+        size /= 1024;
+        unit += 1;
+      }
+      return `${size.toFixed(size < 10 ? 1 : 0)} ${units[unit]}`;
+    }
+
+    function makeFileRow(file, status, statusClass) {
+      const row = document.createElement("div");
+      row.className = "queue-item";
+
+      const info = document.createElement("div");
+      info.className = "file-info";
+
+      const icon = document.createElement("span");
+      icon.className = "file-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none"><path d="M6.5 3.75h7l4 4v12.5H6.5V3.75Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M13.5 4v4h4m-8 4h5m-5 3h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+      const text = document.createElement("div");
+      text.className = "file-text";
+      const name = document.createElement("p");
+      name.className = "file-name";
+      name.textContent = file.name;
+      name.title = file.name;
+      const size = document.createElement("p");
+      size.className = "file-size";
+      size.textContent = formatSize(file.size);
+      text.append(name, size);
+
+      const state = document.createElement("span");
+      state.className = `file-status${statusClass ? ` ${statusClass}` : ""}`;
+      state.textContent = status;
+      info.append(icon, text);
+      row.append(info, state);
+      return row;
+    }
+
+    function renderQueue(statuses) {
+      queueList.replaceChildren();
+      selectedFiles.forEach((file, index) => {
+        const state = statuses ? statuses[index] : null;
+        queueList.append(makeFileRow(file, state ? state.text : "Ready", state ? state.className : ""));
+      });
+      queueTitle.textContent = uploading ? "Sending your files" : `${selectedFiles.length} ${selectedFiles.length === 1 ? "file" : "files"} ready to send`;
+      queue.classList.toggle("visible", selectedFiles.length > 0);
+      queueActions.hidden = uploading;
+      clearButton.hidden = uploading;
+    }
+
+    function setMessage(element, text) {
+      element.textContent = text;
+      element.classList.toggle("visible", Boolean(text));
+    }
+
+    function addFiles(files) {
+      const additions = Array.from(files);
+      if (additions.length === 0) return;
+      selectedFiles = selectedFiles.concat(additions);
+      setMessage(errorMessage, "");
+      setMessage(successMessage, "");
+      renderQueue();
+      fileInput.value = "";
+    }
+
+    async function checkSession() {
+      try {
+        const response = await fetch("/api/session");
+        if (!response.ok) throw new Error("Could not check your sign-in status.");
+        const result = await response.json();
+        showApp(result.authenticated);
+      } catch {
+        showApp(false);
+        loginError.textContent = "Could not connect to your Photo Drop server. Check your connection and try again.";
+      }
+    }
+
+    loginForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      loginButton.disabled = true;
+      loginError.textContent = "";
+      try {
+        const response = await fetch("/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: passwordInput.value })
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Sign-in failed.");
+        showApp(true);
+      } catch (error) {
+        loginError.textContent = error.message || "Could not sign in.";
+      } finally {
+        loginButton.disabled = false;
+      }
+    });
+
+    logoutButton.addEventListener("click", async () => {
+      try {
+        const response = await fetch("/api/logout", { method: "POST" });
+        if (!response.ok) throw new Error("Could not sign out. Check your connection and try again.");
+        showApp(false);
+        passwordInput.focus();
+      } catch (error) {
+        setMessage(errorMessage, error.message || "Could not sign out.");
+      }
+    });
+
+    document.getElementById("choose-files").addEventListener("click", (event) => {
+      event.stopPropagation();
+      fileInput.click();
+    });
+
+    dropZone.addEventListener("click", (event) => {
+      if (event.target.closest("button")) return;
+      fileInput.click();
+    });
+
+    dropZone.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        fileInput.click();
+      }
+    });
+
+    fileInput.addEventListener("change", () => addFiles(fileInput.files));
+
+    ["dragenter", "dragover"].forEach((eventName) => {
+      dropZone.addEventListener(eventName, (event) => {
+        event.preventDefault();
+        dropZone.classList.add("is-dragging");
+      });
+    });
+
+    ["dragleave", "drop"].forEach((eventName) => {
+      dropZone.addEventListener(eventName, (event) => {
+        event.preventDefault();
+        dropZone.classList.remove("is-dragging");
+      });
+    });
+
+    dropZone.addEventListener("drop", (event) => addFiles(event.dataTransfer.files));
+
+    clearButton.addEventListener("click", () => {
+      selectedFiles = [];
+      renderQueue();
+      setMessage(errorMessage, "");
+      setMessage(successMessage, "");
+      progressWrap.classList.remove("visible");
+    });
+
+    uploadButton.addEventListener("click", () => {
+      if (uploading || selectedFiles.length === 0) return;
+      uploading = true;
+      setMessage(errorMessage, "");
+      setMessage(successMessage, "");
+      renderQueue();
+      progressWrap.classList.add("visible");
+      uploadButton.disabled = true;
+
+      const formData = new FormData();
+      selectedFiles.forEach((file) => formData.append("files", file, file.name));
+
+      const request = new XMLHttpRequest();
+      request.open("POST", "/api/upload");
+      request.upload.addEventListener("progress", (event) => {
+        if (!event.lengthComputable) return;
+        const percent = Math.round((event.loaded / event.total) * 100);
+        progressBar.style.width = `${percent}%`;
+        progressPercent.textContent = `${percent}%`;
+        progressTrack.setAttribute("aria-valuenow", String(percent));
+      });
+
+      request.addEventListener("load", () => {
+        let response;
+        try {
+          response = JSON.parse(request.responseText);
+        } catch {
+          response = { error: "The server returned an unreadable response." };
+        }
+
+        if (request.status >= 200 && request.status < 300) {
+          const completedFiles = selectedFiles;
+          selectedFiles = [];
+          queueList.replaceChildren(...completedFiles.map((file) => makeFileRow(file, "Saved to drive", "done")));
+          queueTitle.textContent = `${completedFiles.length} ${completedFiles.length === 1 ? "file" : "files"} saved`;
+          queueActions.hidden = true;
+          clearButton.hidden = true;
+          setMessage(successMessage, "Your files are safely on the drive.");
+          progressLabel.textContent = "Transfer complete";
+          progressBar.style.width = "100%";
+          progressPercent.textContent = "100%";
+          progressTrack.setAttribute("aria-valuenow", "100");
+        } else {
+          finishFailedUpload(response.error || "Upload failed. Your files are still on this device.");
+        }
+      });
+
+      request.addEventListener("error", () => finishFailedUpload("Connection lost. Your files are still on this device; try again when you’re reconnected."));
+      request.addEventListener("timeout", () => finishFailedUpload("The upload timed out. Check your connection and try again."));
+      request.timeout = 0;
+      request.send(formData);
+    });
+
+    function finishFailedUpload(message) {
+      uploading = false;
+      uploadButton.disabled = false;
+      progressWrap.classList.remove("visible");
+      renderQueue();
+      setMessage(errorMessage, message);
+    }
+
+    checkSession();
+  </script>
+</body>
+</html>
