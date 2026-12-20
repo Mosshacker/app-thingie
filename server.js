@@ -15,9 +15,10 @@ const loginWindowMs = 15 * 60 * 1000;
 const maxLoginAttempts = 10;
 const sessions = new Map();
 const loginAttempts = new Map();
-const imageExtensions = new Set([".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".bmp"]);
+const imageExtensions = new Set([".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".bmp", ".heic", ".heif"]);
 const videoExtensions = new Set([".mp4", ".mov", ".m4v", ".webm"]);
 const galleryExtensions = new Set([...imageExtensions, ...videoExtensions]);
+const galleryPageSize = 48;
 
 app.set("trust proxy", 1);
 app.use(express.json({ limit: "10kb" }));
@@ -96,12 +97,23 @@ app.get("/", (_req, res) => {
   res.sendFile(path.join(__dirname, "main.html"));
 });
 
+app.get("/gallery", (_req, res) => {
+  res.sendFile(path.join(__dirname, "main.html"));
+});
+
 app.get("/api/session", (req, res) => {
   res.json({ authenticated: isAuthenticated(req) });
 });
 
 app.get("/api/photos", requireAuthentication, requireStorage, async (_req, res) => {
   try {
+    const rawOffset = _req.query.offset === undefined ? "0" : _req.query.offset;
+    const offset = Number(rawOffset);
+    const type = _req.query.type === undefined ? "all" : _req.query.type;
+    if (!Number.isSafeInteger(offset) || offset < 0 || !["all", "photos", "videos"].includes(type)) {
+      return res.status(400).json({ error: "Gallery page or media type is invalid." });
+    }
+
     const folders = await fs.promises.readdir(uploadDir, { withFileTypes: true });
     const photoFolders = folders.filter((entry) => entry.isDirectory() && /^\d{4}-\d{2}-\d{2}$/.test(entry.name));
     const photos = [];
@@ -111,22 +123,33 @@ app.get("/api/photos", requireAuthentication, requireStorage, async (_req, res) 
       for (const entry of entries) {
         const extension = path.extname(entry.name).toLowerCase();
         if (!entry.isFile() || !galleryExtensions.has(extension)) continue;
+        const isVideo = videoExtensions.has(extension);
+        if ((type === "photos" && isVideo) || (type === "videos" && !isVideo)) continue;
         const filePath = path.join(uploadDir, folder.name, entry.name);
         const stats = await fs.promises.stat(filePath);
+        const url = `/api/photos/${folder.name}/${encodeURIComponent(entry.name)}`;
         photos.push({
-          name: entry.name,
+          name: displayFilename(entry.name),
           date: folder.name,
           size: stats.size,
           modifiedAt: stats.mtime.toISOString(),
-          mediaType: videoExtensions.has(extension) ? "video" : "image",
-          url: `/api/photos/${folder.name}/${encodeURIComponent(entry.name)}`
+          mediaType: isVideo ? "video" : "image",
+          url,
+          downloadUrl: `${url}?download=1`
         });
       }
     }
 
-    photos.sort((first, second) => second.modifiedAt.localeCompare(first.modifiedAt));
+    photos.sort((first, second) => second.modifiedAt.localeCompare(first.modifiedAt) || first.name.localeCompare(second.name));
+    const page = photos.slice(offset, offset + galleryPageSize);
     res.set("Cache-Control", "private, no-store");
-    res.json({ photos: photos.slice(0, 40) });
+    res.json({
+      photos: page,
+      total: photos.length,
+      offset,
+      nextOffset: offset + page.length,
+      hasMore: offset + page.length < photos.length
+    });
   } catch (error) {
     console.error("Could not list photos from storage:", error);
     res.status(503).json({ error: "Could not read the photo gallery from the external drive." });
@@ -147,6 +170,14 @@ app.get("/api/photos/:date/:filename", requireAuthentication, requireStorage, as
     if (!stats.isFile()) return res.status(404).end();
     res.set("Cache-Control", "private, no-store");
     res.set("X-Content-Type-Options", "nosniff");
+    if (req.query.download === "1") {
+      return res.download(filePath, displayFilename(filename), (error) => {
+        if (error && !res.headersSent) {
+          console.error("Could not download photo from storage:", error);
+          res.status(500).json({ error: "Could not download this file from the external drive." });
+        }
+      });
+    }
     res.sendFile(filePath);
   } catch (error) {
     if (error.code === "ENOENT") return res.status(404).end();
@@ -154,6 +185,13 @@ app.get("/api/photos/:date/:filename", requireAuthentication, requireStorage, as
     res.status(500).json({ error: "Could not open this photo from the external drive." });
   }
 });
+
+function displayFilename(filename) {
+  const extension = path.extname(filename);
+  const name = path.basename(filename, extension);
+  const uploadId = /-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  return `${name.replace(uploadId, "")}${extension}`;
+}
 
 app.post("/api/login", requireSameOrigin, (req, res) => {
   const now = Date.now();

@@ -1,6 +1,6 @@
 # Photo Drop
 
-A small, password-protected website for transferring photos and videos from a phone, tablet, or computer to a drive attached to your Coolify server. Files are streamed to disk and organized into dated folders. A private gallery displays up to 40 recent image uploads; it does not create public share links.
+A small, password-protected website for transferring photos and videos from a phone, tablet, or computer to a drive attached to your Coolify server. Files are streamed to disk and organized into dated folders. Its private, paginated library lets people browse, preview, and download individual uploads; it does not create public share links.
 
 ## Deploy with Coolify
 
@@ -25,7 +25,7 @@ If the drive uses exFAT or NTFS, the filesystem may ignore `chown`; configure it
 
 ## Use
 
-Open the Coolify HTTPS address on any device, sign in with the configured password, and choose or drop photos/videos to upload. Uploads are limited to 20 GB per file and 100 files per request. Your browser shows transfer progress; the app reports success only after the server has saved the files. The gallery shows up to 40 recent JPEG, PNG, GIF, WebP, AVIF, BMP, MP4, MOV, M4V, and WebM files. Hover over a video on desktop to play a muted preview; photos zoom slightly on hover. Tapping a tile opens the original file.
+Open the Coolify HTTPS address on any device and sign in with the configured password. Use the **Upload** page to send photos/videos, and the **Library** page (also available at `/gallery`) to browse uploads. Uploads are limited to 20 GB per file and 100 files per request. Your browser shows transfer progress; the app reports success only after the server has saved the files. The library displays JPEG, PNG, GIF, WebP, AVIF, BMP, HEIC, HEIF, MP4, MOV, M4V, and WebM uploads in pages of 48, grouped by month. Open an item to view it, navigate between loaded items, or download it using its original base filename. Hover over a video on desktop for a muted preview.
 
 Files are stored unencrypted in dated folders under the mounted drive, with their original filenames plus a unique suffix. The app has a single shared password and does not provide user accounts. Keep it private and use HTTPS. The password can be changed in Coolify; changing it invalidates existing sessions after the app restarts.
 
